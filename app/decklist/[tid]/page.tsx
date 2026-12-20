@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import DeckBuilder, { api, LIMITS, Me, toList, useDeckState, useSavedDecks } from "../../DeckBuilder";
 
 type Entry = { id: string; name: string; submitted: boolean; can_submit: boolean; can_edit: boolean };
-type Status = { enabled: boolean; registration: boolean; locked: boolean; name: string; user: Me | null; me: Entry | null };
+type Status = { enabled: boolean; registration: boolean; registration_locked?: boolean; locked: boolean; name: string; user: Me | null; me: Entry | null };
 
 const box = { maxWidth: 520, margin: "0 auto", paddingTop: 24 } as const;
 
@@ -177,7 +177,9 @@ export default function DecklistPage() {
           <p>
             {status.locked
               ? "The tournament has started and you're not on its player list."
-              : "You're not on this tournament's player list."}{" "}
+              : status.registration_locked
+                ? "Registration has been closed by the organizer and you're not on the player list."
+                : "You're not on this tournament's player list."}{" "}
             Ask the organizer to add {user.player_name}.
           </p>
         )}
