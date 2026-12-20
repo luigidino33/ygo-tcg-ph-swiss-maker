@@ -72,6 +72,7 @@ type TournamentInfo = {
   format?: string;
   decklists?: boolean;
   registration?: boolean;
+  registration_locked?: boolean;
   players?: Player[];
   dropped?: string[];
 };
@@ -237,6 +238,7 @@ function AdminDashboard() {
   const [savingRounds, setSavingRounds] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [addingPlayer, setAddingPlayer] = useState(false);
+  const [lockingReg, setLockingReg] = useState(false);
   const [showDecklists, setShowDecklists] = useState(false);
   const [decklists, setDecklists] = useState<SubmittedDeck[]>([]);
   const [decklistsLoading, setDecklistsLoading] = useState(false);
@@ -501,6 +503,27 @@ function AdminDashboard() {
       alert(`Failed to update rounds: ${errMsg(e)}`);
     } finally {
       setSavingRounds(false);
+    }
+  };
+
+  const toggleRegistrationLock = async () => {
+    if (!tid || !info) return;
+    const locked = !info.registration_locked;
+    if (locked && !confirm("Lock registration? New players won't be able to register through the link. Registered players can still submit and edit their decklists, and you can still add players yourself.")) return;
+    setLockingReg(true);
+    try {
+      await fetchJSON(`/api/tournaments/${tid}/registration-lock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locked }),
+      });
+      const i = await fetchJSON(`/api/tournaments/${tid}`);
+      setInfo(i);
+      setPlayers(i.players || []);
+    } catch (e) {
+      alert(`Failed to ${locked ? "lock" : "reopen"} registration: ${errMsg(e)}`);
+    } finally {
+      setLockingReg(false);
     }
   };
 
@@ -1477,9 +1500,16 @@ function AdminDashboard() {
         <div className="card">
           <h2>{info.round ? "🏆 Current Standings" : `👥 Players (${players.length})`}</h2>
           {!info.round && info.registration && (
-            <p style={{ fontSize: 13, color: '#7fe0ff', marginBottom: 12 }}>
-              Registration is open. Share the Registration Link; players log in with their account, appear here automatically, and registration closes when you pair Round 1. Players you add yourself submit decks by logging in with an account under the same name.
-            </p>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 12 }}>
+              <p style={{ fontSize: 13, color: info.registration_locked ? '#ffab91' : '#7fe0ff', margin: 0, flex: '1 1 280px' }}>
+                {info.registration_locked
+                  ? "Registration is locked. New players can't register through the link, but registered players can still submit and edit decklists, and you can still add players below."
+                  : "Registration is open. Share the Registration Link; players log in with their account, appear here automatically, and registration closes when you pair Round 1. Players you add yourself submit decks by logging in with an account under the same name."}
+              </p>
+              <button className={info.registration_locked ? "" : "secondary"} onClick={toggleRegistrationLock} disabled={lockingReg}>
+                {lockingReg ? "Saving..." : info.registration_locked ? "🔓 Reopen Registration" : "🔒 Lock Registration"}
+              </button>
+            </div>
           )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
             <input

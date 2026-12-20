@@ -867,6 +867,7 @@ def get_tournament(tid):
       "format": t.get("format", "standard"),
       "decklists": bool(t.get("decklists")),
       "registration": bool(t.get("registration")),
+      "registration_locked": bool(t.get("registration_locked")),
       "round": current_round_number(t),
       "players": t.get("players", []),
       "dropped": t.get("dropped", []),
@@ -1184,6 +1185,8 @@ def api_register(tid):
         return existing
       if not t.get("registration"):
         raise Reject({"error": "Registration is not open for this tournament."})
+      if t.get("registration_locked"):
+        raise Reject({"error": "Registration has been closed by the organizer."})
       if t.get("rounds"):
         raise Reject({"error": "Registration is closed (the tournament has started)."})
       player = _append_player(t, user["player_name"])
@@ -1198,6 +1201,27 @@ def api_register(tid):
     return jsonify({"ok": True, "player": player})
   except Reject as e:
     return reject_response(e)
+  except Exception as e:
+    return jsonify({"error": str(e)}), 500
+
+@app.post("/api/tournaments/<tid>/registration-lock")
+@admin_required
+@retry_on_conflict
+def api_registration_lock(tid):
+  # Organizer closes (or reopens) self-registration before Round 1. Registered players
+  # can still submit and edit decklists; the organizer can still add players.
+  try:
+    locked = bool((request.get_json(force=True) or {}).get("locked"))
+    t = read_tdoc_or_retry(tid)
+    if not t:
+      return jsonify({"error": "not found"}), 404
+    if not t.get("registration"):
+      return jsonify({"error": "This tournament doesn't use self-registration."}), 400
+    if t.get("rounds") and not locked:
+      return jsonify({"error": "Registration can't be reopened after Round 1 has been paired."}), 400
+    t["registration_locked"] = locked
+    save_tdoc(tid, t)
+    return jsonify({"ok": True, "registration_locked": locked})
   except Exception as e:
     return jsonify({"error": str(e)}), 500
 
@@ -1888,7 +1912,8 @@ def api_decklist_status(tid):
             "can_submit": _can_submit_deck(t, p), "can_edit": _can_edit_deck(t, p)}
     resp = jsonify({
       "enabled": bool(t.get("decklists")),
-      "registration": bool(t.get("registration")),
+      "registration": bool(t.get("registration")) and not t.get("registration_locked"),
+      "registration_locked": bool(t.get("registration_locked")),
       "locked": _decklist_locked(t),
       "name": t["name"],
       "user": public_user(user) if user else None,
